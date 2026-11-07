@@ -12,14 +12,14 @@ if ( empty( $attributes['galleryId'] ) ) {
 }
 
 $gallery_id      = (int) $attributes['galleryId'];
-$gallery_source  = $attributes['gallerySource'] ?? 'local';
-$sort_by         = $attributes['sortBy'] ?? 'date';
-$sort_order      = $attributes['sortOrder'] ?? 'DESC';
+$gallery_source  = in_array( $attributes['gallerySource'] ?? '', [ 'local', 'piwigo' ], true ) ? (string) $attributes['gallerySource'] : 'local';
+$sort_by         = in_array( $attributes['sortBy'] ?? '', [ 'date', 'name' ], true ) ? (string) $attributes['sortBy'] : 'date';
+$sort_order      = 'ASC' === strtoupper( (string) ( $attributes['sortOrder'] ?? '' ) ) ? 'ASC' : 'DESC';
 $slideshow       = ! empty( $attributes['slideshow'] );
-$tempo           = (int) ( $attributes['tempo'] ?? 3000 );
-$resolution      = $attributes['resolution'] ?? 'full';
-$layout          = $attributes['layout'] ?? 'viewer';
-$images_per_page = (int) ( $attributes['imagesPerPage'] ?? 30 );
+$tempo           = max( 500, min( 30000, (int) ( $attributes['tempo'] ?? 3000 ) ) );
+$resolution      = in_array( $attributes['resolution'] ?? '', [ 'thumbnail', 'medium', 'large', 'full' ], true ) ? (string) $attributes['resolution'] : 'full';
+$layout          = in_array( $attributes['layout'] ?? '', [ 'viewer', 'justified' ], true ) ? (string) $attributes['layout'] : 'viewer';
+$images_per_page = max( 1, min( 200, (int) ( $attributes['imagesPerPage'] ?? 30 ) ) );
 
 $images_data = [];
 $first_image_src = '';

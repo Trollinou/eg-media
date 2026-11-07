@@ -36,8 +36,13 @@ class Piwigo {
 			return '';
 		}
 
+		$validated = wp_http_validate_url( $url );
+		if ( false === $validated ) {
+			return '';
+		}
+
 		// S'assurer que l'URL se termine par ws.php.
-		$url = rtrim( $url, '/' );
+		$url = rtrim( $validated, '/' );
 		if ( ! str_ends_with( strtolower( $url ), 'ws.php' ) ) {
 			$url .= '/ws.php';
 		}
@@ -98,7 +103,7 @@ class Piwigo {
 			'sslverify' => true,
 		];
 
-		$response = wp_remote_post( $api_url, $args );
+		$response = wp_safe_remote_post( $api_url, $args );
 
 		if ( is_wp_error( $response ) ) {
 			Logger::error( 'Piwigo API Error: ' . $response->get_error_message() );

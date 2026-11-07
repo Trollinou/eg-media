@@ -53,6 +53,7 @@ class Piwigo {
 						'type'              => 'string',
 						'required'          => false,
 						'sanitize_callback' => 'sanitize_text_field',
+						'validate_callback' => static fn( mixed $param ): bool => in_array( (string) $param, [ '0', '1', 'true', 'false', '' ], true ),
 					],
 				],
 			]
@@ -82,7 +83,7 @@ class Piwigo {
 			[
 				'methods'             => 'POST',
 				'callback'            => [ $this, 'import_featured_image' ],
-				'permission_callback' => [ $this, 'check_permission' ],
+				'permission_callback' => [ $this, 'check_import_featured_permission' ],
 				'args'                => [
 					'post_id'         => [
 						'type'              => 'integer',
@@ -101,6 +102,7 @@ class Piwigo {
 						'required'          => false,
 						'default'           => '',
 						'sanitize_callback' => 'sanitize_text_field',
+						'validate_callback' => static fn( mixed $param ): bool => is_string( $param ),
 					],
 				],
 			]
@@ -112,13 +114,14 @@ class Piwigo {
 			[
 				'methods'             => 'POST',
 				'callback'            => [ $this, 'import_image' ],
-				'permission_callback' => [ $this, 'check_permission' ],
+				'permission_callback' => [ $this, 'check_import_image_permission' ],
 				'args'                => [
 					'post_id'         => [
 						'type'              => 'integer',
 						'required'          => false,
 						'default'           => 0,
 						'sanitize_callback' => 'absint',
+						'validate_callback' => static fn( mixed $param ): bool => is_numeric( $param ) && (int) $param >= 0,
 					],
 					'piwigo_image_id' => [
 						'type'              => 'integer',
@@ -131,6 +134,7 @@ class Piwigo {
 						'required'          => false,
 						'default'           => '',
 						'sanitize_callback' => 'sanitize_text_field',
+						'validate_callback' => static fn( mixed $param ): bool => is_string( $param ),
 					],
 				],
 			]
@@ -183,7 +187,12 @@ class Piwigo {
 		}
 
 		$image_url  = (string) $image_info['element_url'];
-		$image_name = (string) ( $image_info['name'] ?? $image_info['file'] ?? 'piwigo-image' );
+		$image_name = sanitize_text_field( (string) ( $image_info['name'] ?? $image_info['file'] ?? 'piwigo-image' ) );
+
+		// Validation stricte de l'URL distante contre les redirections et protocoles non fiables.
+		if ( ! wp_http_validate_url( $image_url ) ) {
+			return new \WP_Error( 'invalid_url', 'URL d\'image distante invalide ou non sécurisée.' );
+		}
 
 		// Charger les utilitaires de WordPress.
 		require_once ABSPATH . 'wp-admin/includes/image.php';
@@ -196,9 +205,11 @@ class Piwigo {
 			return $tmp_file;
 		}
 
+		$safe_filename = sanitize_file_name( basename( (string) wp_parse_url( $image_url, PHP_URL_PATH ) ) ) ?: 'image.jpg';
+
 		// Préparer le fichier simulé pour sideload.
 		$file_array = [
-			'name'     => basename( (string) wp_parse_url( $image_url, PHP_URL_PATH ) ) ?: 'image.jpg',
+			'name'     => $safe_filename,
 			'tmp_name' => $tmp_file,
 		];
 
@@ -305,11 +316,45 @@ class Piwigo {
 	}
 
 	/**
-	 * Vérifie les permissions de l'utilisateur pour appeler l'API REST.
+	 * Vérifie les permissions de l'utilisateur pour appeler l'API REST en lecture.
 	 *
 	 * @return bool Vrai si l'utilisateur a les droits.
 	 */
 	public function check_permission(): bool {
 		return current_user_can( 'edit_posts' ) || current_user_can( 'manage_options' );
+	}
+
+	/**
+	 * Vérifie les permissions pour l'import d'une image mise en avant.
+	 *
+	 * @param WP_REST_Request $request Requête entrante.
+	 * @return bool Vrai si autorisé.
+	 */
+	public function check_import_featured_permission( WP_REST_Request $request ): bool {
+		if ( ! current_user_can( 'upload_files' ) ) {
+			return false;
+		}
+
+		$post_id = (int) $request->get_param( 'post_id' );
+		return $post_id > 0 && current_user_can( 'edit_post', $post_id );
+	}
+
+	/**
+	 * Vérifie les permissions pour l'import simple d'une image.
+	 *
+	 * @param WP_REST_Request $request Requête entrante.
+	 * @return bool Vrai si autorisé.
+	 */
+	public function check_import_image_permission( WP_REST_Request $request ): bool {
+		if ( ! current_user_can( 'upload_files' ) ) {
+			return false;
+		}
+
+		$post_id = (int) $request->get_param( 'post_id' );
+		if ( $post_id > 0 ) {
+			return current_user_can( 'edit_post', $post_id );
+		}
+
+		return true;
 	}
 }

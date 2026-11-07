@@ -91,23 +91,38 @@
 							newGalleryInput.value = '';
 						}
 
-						let optionsHtml = '<option value="">— Aucune galerie par défaut —</option>';
+						uploadSelect.replaceChildren();
+						const defaultOption = document.createElement( 'option' );
+						defaultOption.value = '';
+						defaultOption.textContent = '— Aucune galerie par défaut —';
+						uploadSelect.appendChild( defaultOption );
 						galleries.forEach( ( gallery ) => {
-							optionsHtml += `<option value="${ gallery.term_id }">${ gallery.name }</option>`;
+							const opt = document.createElement( 'option' );
+							opt.value = String( gallery.term_id );
+							opt.textContent = gallery.name;
+							uploadSelect.appendChild( opt );
 						} );
-						uploadSelect.innerHTML = optionsHtml;
 						uploadSelect.value = targetVal;
 					}
 
 					const bulkSelects = document.querySelectorAll<HTMLSelectElement>( '.eg-media-bulk-gallery-select' );
 					bulkSelects.forEach( ( select ) => {
 						const currentVal = select.value;
-						let optionsHtml = '<option value="">— Choisir une galerie —</option>';
-						optionsHtml += '<option value="orphan">— Sans affectation —</option>';
+						select.replaceChildren();
+						const defaultOpt = document.createElement( 'option' );
+						defaultOpt.value = '';
+						defaultOpt.textContent = '— Choisir une galerie —';
+						select.appendChild( defaultOpt );
+						const orphanOpt = document.createElement( 'option' );
+						orphanOpt.value = 'orphan';
+						orphanOpt.textContent = '— Sans affectation —';
+						select.appendChild( orphanOpt );
 						galleries.forEach( ( gallery ) => {
-							optionsHtml += `<option value="${ gallery.term_id }">${ gallery.name }</option>`;
+							const opt = document.createElement( 'option' );
+							opt.value = String( gallery.term_id );
+							opt.textContent = gallery.name;
+							select.appendChild( opt );
 						} );
-						select.innerHTML = optionsHtml;
 						select.value = currentVal;
 					} );
 
@@ -503,28 +518,46 @@
 
 			const translate = typeof window.wp !== 'undefined' && window.wp.i18n && window.wp.i18n.__ ? window.wp.i18n.__ : ( text: string ) => text;
 
-			let optionsHtml = '<option value="">' + translate( '— Choisir une galerie —', 'eg-media' ) + '</option>';
-			optionsHtml += '<option value="orphan">' + translate( '— Sans affectation —', 'eg-media' ) + '</option>';
-			if ( window.eg_media_upload_data && window.eg_media_upload_data.galleries ) {
-				window.eg_media_upload_data.galleries.forEach( ( gallery ) => {
-					optionsHtml += '<option value="' + gallery.term_id + '">' + gallery.name + '</option>';
-				} );
-			}
-
 			bulkSelectors.forEach( ( selector ) => {
 				const container = document.createElement( 'span' );
 				container.className = 'eg-media-bulk-assign-fields';
 
-				container.innerHTML = `
-                    <select name="eg_media_bulk_gallery" class="eg-media-bulk-gallery-select">
-                        ${ optionsHtml }
-                    </select>
-                    <span class="eg-media-bulk-assign-fields__separator">ou</span>
-                    <input type="text" 
-                           name="eg_media_bulk_new_gallery" 
-                           class="eg-media-bulk-new-gallery-input" 
-                           placeholder="${ translate( 'Nouvelle galerie…', 'eg-media' ) }" />
-                `;
+				const bulkSelect = document.createElement( 'select' );
+				bulkSelect.name = 'eg_media_bulk_gallery';
+				bulkSelect.className = 'eg-media-bulk-gallery-select';
+
+				const defaultOpt = document.createElement( 'option' );
+				defaultOpt.value = '';
+				defaultOpt.textContent = translate( '— Choisir une galerie —', 'eg-media' );
+				bulkSelect.appendChild( defaultOpt );
+
+				const orphanOpt = document.createElement( 'option' );
+				orphanOpt.value = 'orphan';
+				orphanOpt.textContent = translate( '— Sans affectation —', 'eg-media' );
+				bulkSelect.appendChild( orphanOpt );
+
+				if ( window.eg_media_upload_data && window.eg_media_upload_data.galleries ) {
+					window.eg_media_upload_data.galleries.forEach( ( gallery ) => {
+						const opt = document.createElement( 'option' );
+						opt.value = String( gallery.term_id );
+						opt.textContent = gallery.name;
+						bulkSelect.appendChild( opt );
+					} );
+				}
+
+				const sepSpan = document.createElement( 'span' );
+				sepSpan.className = 'eg-media-bulk-assign-fields__separator';
+				sepSpan.textContent = 'ou';
+
+				const inputNew = document.createElement( 'input' );
+				inputNew.type = 'text';
+				inputNew.name = 'eg_media_bulk_new_gallery';
+				inputNew.className = 'eg-media-bulk-new-gallery-input';
+				inputNew.placeholder = translate( 'Nouvelle galerie…', 'eg-media' );
+
+				container.appendChild( bulkSelect );
+				container.appendChild( sepSpan );
+				container.appendChild( inputNew );
 
 				if ( selector.parentNode ) {
 					selector.parentNode.insertBefore( container, selector.nextSibling );

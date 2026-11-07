@@ -7,6 +7,28 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-11-07
+
+### Security
+- **Endpoints REST API (`includes/API/Piwigo.php`)** :
+  - Correction d'un contrôle d'accès brisé et IDOR (CWE-285, CWE-639) : restriction de `/piwigo/import-featured-image` et `/piwigo/import-image` via la capabilité `upload_files` et vérification granulaire `current_user_can( 'edit_post', $post_id )`.
+  - Durcissement de la validation déclarative (`validate_callback`) sur tous les arguments de routes REST (`force`, `post_id`, `piwigo_image_id`, `album_name`).
+  - Protection contre le SSRF et l'injection de nom de fichier lors du téléversement distant : validation de l'URL par `wp_http_validate_url()` et assainissement du nom de fichier avec `sanitize_file_name()`.
+- **Prévention DOM XSS (`src/ts/admin-upload.ts`)** :
+  - Remplacement de toutes les assignations vulnérables `.innerHTML` sur les sélecteurs de galeries par des nœuds DOM créés avec `document.createElement('option')` et injection sécurisée via `textContent`.
+- **Protection SSRF (`includes/Services/Piwigo.php`)** :
+  - Remplacement de `wp_remote_post()` par `wp_safe_remote_post()` et validation stricte du protocole de l'URL d'API avec `wp_http_validate_url()`.
+- **Cycle de vie des Metaboxes (`includes/Admin/AlbumMetabox.php`)** :
+  - Ajout des gardes de sécurité contre les sauvegardes automatiques (`DOING_AUTOSAVE`) et les révisions (`wp_is_post_revision()`, `wp_is_post_autosave()`).
+- **Échappement en sortie & Late Escaping** :
+  - Ajout de `esc_html__()` manquant sur la description du mode de tri dans `AlbumMetabox.php`.
+  - Remplacement de `esc_html()` par `esc_attr()` sur l'attribut `max` de la balise `<progress>` dans `Stats.php`.
+- **Schéma de Bloc Gutenberg & Rendu Serveur (`block.json` & `render.php`)** :
+  - Déclaration de listes blanches (`enum`) strictes sur les attributs `gallerySource`, `resolution`, `sortBy`, `sortOrder`, `layout`.
+  - Validation et filtrage stricts des attributs dans `render.php` contre les valeurs inattendues ou hors limites.
+- **Service de sauvegarde d'images (`includes/Services/Image/Processor.php`)** :
+  - Neutralisation des séquences de traversée de répertoire (`../`, `..\`) lors du calcul du chemin de sauvegarde d'origine.
+
 ## [1.4.0] - 2026-10-29
 
 ### Added

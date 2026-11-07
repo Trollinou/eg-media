@@ -81,7 +81,7 @@ class Stats {
 					<strong>Images non optimisées restantes (JPEG, PNG, WebP) :</strong>
 					<span id="eg-media-bulk-count" class="eg-media-dashboard__bulk-count"><?php echo esc_html( (string) $unoptimized_count ); ?></span>
 				</p>
-				<progress id="eg-media-bulk-progress" value="0" max="<?php echo esc_html( (string) $unoptimized_count ); ?>" class="eg-media-dashboard__progress-bar"></progress>
+				<progress id="eg-media-bulk-progress" value="0" max="<?php echo esc_attr( (string) $unoptimized_count ); ?>" class="eg-media-dashboard__progress-bar"></progress>
 				<div id="eg-media-bulk-status" class="eg-media-dashboard__bulk-status"></div>
 			</div>
 			<?php if ( $is_imagick_active ) : ?>

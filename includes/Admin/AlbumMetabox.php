@@ -178,7 +178,7 @@ class AlbumMetabox {
 
 			<h3 class="eg-album-metabox__section-title">Galeries contenues dans l'Album</h3>
 			<p class="description" id="eg_media_sort_desc">
-				<?php echo 'manual' === $sort_mode ? "Faites glisser les éléments pour réorganiser l'ordre d'affichage." : "Le tri automatique est activé. L'ordre ci-dessous n'a pas d'influence."; ?>
+				<?php echo 'manual' === $sort_mode ? esc_html__( "Faites glisser les éléments pour réorganiser l'ordre d'affichage.", 'eg-media' ) : esc_html__( "Le tri automatique est activé. L'ordre ci-dessous n'a pas d'influence.", 'eg-media' ); ?>
 			</p>
 
 			<div class="eg-album-metabox__items-list" id="eg_media_album_items_container">
@@ -197,6 +197,16 @@ class AlbumMetabox {
 	 * @return void
 	 */
 	public function save_album_meta_box( int $post_id ): void {
+		// Ignorer les sauvegardes automatiques.
+		if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
+			return;
+		}
+
+		// Ignorer les révisions de post.
+		if ( wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) ) {
+			return;
+		}
+
 		// Vérification du nonce.
 		$nonce = isset( $_POST['eg_media_album_nonce'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['eg_media_album_nonce'] ) ) : '';
 		if ( '' === $nonce || ! wp_verify_nonce( $nonce, 'eg_media_save_album_meta' ) ) {

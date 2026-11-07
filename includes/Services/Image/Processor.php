@@ -124,9 +124,10 @@ class Processor {
 		if ( '' !== $normalized_basedir && str_starts_with( $normalized_file, $normalized_basedir ) ) {
 			$relative = ltrim( substr( $normalized_file, strlen( $normalized_basedir ) ), '/' );
 		} else {
-			$relative = basename( $file_path );
+			$relative = sanitize_file_name( basename( $file_path ) );
 		}
 
+		$relative = str_replace( [ '../', '..\\' ], '', $relative );
 		return wp_normalize_path( $originals_dir . '/' . $relative );
 	}
 
