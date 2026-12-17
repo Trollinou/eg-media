@@ -79,6 +79,24 @@ class Piwigo {
 
 		register_rest_route(
 			'eg-media/v1',
+			'/public/piwigo/albums/(?P<id>\d+)/images',
+			[
+				'methods'             => 'GET',
+				'callback'            => [ $this, 'get_public_album_images' ],
+				'permission_callback' => '__return_true',
+				'args'                => [
+					'id' => [
+						'type'              => 'integer',
+						'required'          => true,
+						'sanitize_callback' => 'absint',
+						'validate_callback' => static fn( mixed $param ): bool => is_numeric( $param ) && (int) $param > 0,
+					],
+				],
+			]
+		);
+
+		register_rest_route(
+			'eg-media/v1',
 			'/piwigo/import-featured-image',
 			[
 				'methods'             => 'POST',
@@ -168,6 +186,76 @@ class Piwigo {
 
 		$images = $this->piwigo_service->get_album_images( $album_id );
 		return new WP_REST_Response( $images, 200 );
+	}
+
+	/**
+	 * Endpoint public mis en cache exposant les images d'un album Piwigo autorisé (pour la PWA mobile).
+	 *
+	 * @param WP_REST_Request $request La requête REST WordPress.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function get_public_album_images( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$album_id = (int) $request->get_param( 'id' );
+		if ( $album_id <= 0 ) {
+			return new WP_Error( 'invalid_id', __( 'ID d\'album invalide ou manquant.', 'eg-media' ), [ 'status' => 400 ] );
+		}
+
+		$summary        = $this->piwigo_service->get_album_summary( $album_id );
+		$default_public = is_array( $summary ) && 'private' !== (string) ( $summary['status'] ?? 'public' );
+		$is_public      = (bool) apply_filters( 'eg_media_is_public_album', $default_public, $album_id, $summary );
+
+		if ( ! $is_public ) {
+			return new WP_Error( 'eg_media_album_forbidden', __( 'Cet album n\'est pas accessible publiquement.', 'eg-media' ), [ 'status' => 403 ] );
+		}
+
+		$cache_key = 'eg_media_piwigo_public_album_' . $album_id;
+		$cached    = get_transient( $cache_key );
+		if ( is_array( $cached ) ) {
+			return new WP_REST_Response( $cached, 200 );
+		}
+
+		$raw_images = $this->piwigo_service->get_album_images( $album_id );
+		$images     = [];
+
+		foreach ( $raw_images as $image ) {
+			$derivatives = is_array( $image['derivatives'] ?? null ) ? $image['derivatives'] : [];
+			$thumb_url   = (string) ( $derivatives['medium']['url'] ?? $derivatives['thumb']['url'] ?? $image['element_url'] ?? '' );
+			$full_url    = (string) ( $derivatives['xlarge']['url'] ?? $derivatives['large']['url'] ?? $image['element_url'] ?? $thumb_url );
+
+			$dims_source = $derivatives['xlarge'] ?? $derivatives['large'] ?? null;
+			$width       = is_array( $dims_source ) && ! empty( $dims_source['width'] )
+				? (int) $dims_source['width']
+				: (int) ( $image['width'] ?: 150 );
+			$height      = is_array( $dims_source ) && ! empty( $dims_source['height'] )
+				? (int) $dims_source['height']
+				: (int) ( $image['height'] ?: 150 );
+
+			$images[] = [
+				'id'        => (int) $image['id'],
+				'thumb_url' => $thumb_url,
+				'full_url'  => $full_url,
+				'width'     => $width,
+				'height'    => $height,
+				'alt'       => (string) ( ! empty( $image['name'] ) ? $image['name'] : ( $image['file'] ?? '' ) ),
+			];
+		}
+
+		$title     = is_array( $summary ) ? (string) $summary['name'] : '';
+		$cover_url = is_array( $summary ) && '' !== (string) $summary['cover_url']
+			? (string) $summary['cover_url']
+			: (string) ( $images[0]['thumb_url'] ?? '' );
+
+		$payload = [
+			'album_id'  => $album_id,
+			'title'     => $title,
+			'count'     => count( $images ),
+			'cover_url' => $cover_url,
+			'images'    => $images,
+		];
+
+		set_transient( $cache_key, $payload, HOUR_IN_SECONDS );
+
+		return new WP_REST_Response( $payload, 200 );
 	}
 
 	/**

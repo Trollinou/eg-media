@@ -137,6 +137,15 @@ class Piwigo {
 	}
 
 	/**
+	 * Vérifie si la connexion Piwigo est configurée (URL et clé API renseignées).
+	 *
+	 * @return bool
+	 */
+	public function is_ready(): bool {
+		return '' !== $this->get_api_url() && '' !== $this->get_api_key();
+	}
+
+	/**
 	 * Récupère la liste des albums (categories) depuis Piwigo.
 	 *
 	 * @param bool $force_refresh Si vrai, force l'appel API en contournant le cache.
@@ -161,8 +170,11 @@ class Piwigo {
 		foreach ( $data['result']['categories'] as $category ) {
 			if ( isset( $category['id'], $category['name'] ) ) {
 				$albums[] = [
-					'id'   => (int) $category['id'],
-					'name' => (string) $category['name'],
+					'id'        => (int) $category['id'],
+					'name'      => (string) $category['name'],
+					'nb_images' => (int) ( $category['nb_images'] ?? $category['total_nb_images'] ?? 0 ),
+					'cover_url' => (string) ( $category['tn_url'] ?? '' ),
+					'status'    => (string) ( $category['status'] ?? 'public' ),
 				];
 			}
 		}
@@ -170,6 +182,111 @@ class Piwigo {
 		set_transient( $cache_key, $albums, self::CACHE_TTL );
 
 		return $albums;
+	}
+
+	/**
+	 * Récupère le résumé d'un album Piwigo spécifique (titre, nombre de photos, couverture).
+	 *
+	 * @param int  $album_id      ID de l'album Piwigo.
+	 * @param bool $force_refresh Force le rafraîchissement depuis l'API.
+	 * @return array{id: int, name: string, nb_images: int, cover_url: string, status: string}|null
+	 */
+	public function get_album_summary( int $album_id, bool $force_refresh = false ): ?array {
+		if ( $album_id <= 0 ) {
+			return null;
+		}
+
+		$cache_key = 'eg_media_piwigo_album_summary_' . $album_id;
+		if ( ! $force_refresh ) {
+			$cached = get_transient( $cache_key );
+			if ( is_array( $cached ) && isset( $cached['id'] ) ) {
+				return [
+					'id'        => (int) $cached['id'],
+					'name'      => (string) ( $cached['name'] ?? '' ),
+					'nb_images' => (int) ( $cached['nb_images'] ?? 0 ),
+					'cover_url' => (string) ( $cached['cover_url'] ?? '' ),
+					'status'    => (string) ( $cached['status'] ?? 'public' ),
+				];
+			}
+		}
+
+		$albums  = $this->get_albums( $force_refresh );
+		$matched = null;
+		foreach ( $albums as $album ) {
+			if ( (int) ( $album['id'] ?? 0 ) === $album_id ) {
+				$matched = $album;
+				break;
+			}
+		}
+
+		if ( null === $matched ) {
+			return null;
+		}
+
+		$nb_images = (int) ( $matched['nb_images'] ?? 0 );
+		$cover_url = (string) ( $matched['cover_url'] ?? '' );
+
+		if ( '' === $cover_url || 0 === $nb_images ) {
+			$images = $this->get_album_images( $album_id, $force_refresh );
+			if ( ! empty( $images ) ) {
+				$nb_images = count( $images );
+				if ( '' === $cover_url ) {
+					$first_deriv = is_array( $images[0]['derivatives'] ?? null ) ? $images[0]['derivatives'] : [];
+					$cover_url   = (string) ( $first_deriv['medium']['url'] ?? $first_deriv['thumb']['url'] ?? $images[0]['element_url'] ?? '' );
+				}
+			}
+		}
+
+		$summary = [
+			'id'        => $album_id,
+			'name'      => (string) ( $matched['name'] ?? '' ),
+			'nb_images' => $nb_images,
+			'cover_url' => $cover_url,
+			'status'    => (string) ( $matched['status'] ?? 'public' ),
+		];
+
+		set_transient( $cache_key, $summary, self::CACHE_TTL );
+
+		return $summary;
+	}
+
+	/**
+	 * Crée un nouvel album (catégorie) sur Piwigo via pwg.categories.add.
+	 *
+	 * @param string   $name      Nom du nouvel album.
+	 * @param int|null $parent_id ID de l'album parent optionnel.
+	 * @return int|\WP_Error ID de l'album créé ou erreur WordPress.
+	 */
+	public function create_album( string $name, ?int $parent_id = null ): int|\WP_Error {
+		$clean_name = sanitize_text_field( trim( $name ) );
+		if ( '' === $clean_name ) {
+			return new \WP_Error( 'eg_media_empty_album_name', __( 'Le nom de l\'album Piwigo ne peut pas être vide.', 'eg-media' ) );
+		}
+
+		if ( ! $this->is_ready() ) {
+			return new \WP_Error( 'eg_media_piwigo_unconfigured', __( 'L\'API Piwigo n\'est pas configurée dans EG Media Manager.', 'eg-media' ) );
+		}
+
+		$args = [
+			'name'   => $clean_name,
+			'status' => 'public',
+		];
+
+		if ( null !== $parent_id && $parent_id > 0 ) {
+			$args['parent'] = $parent_id;
+		}
+
+		$data = $this->make_request( 'pwg.categories.add', $args );
+		if ( null === $data || empty( $data['result']['id'] ) ) {
+			return new \WP_Error(
+				'eg_media_piwigo_create_failed',
+				__( 'Impossible de créer l\'album sur Piwigo (vérifiez la disponibilité de l\'API et les droits d\'écriture de la clé API).', 'eg-media' )
+			);
+		}
+
+		delete_transient( 'eg_media_piwigo_albums' );
+
+		return (int) $data['result']['id'];
 	}
 
 	/**
@@ -263,6 +380,8 @@ class Piwigo {
 			return;
 		}
 		delete_transient( 'eg_media_piwigo_album_imgs_v2_' . $album_id );
+		delete_transient( 'eg_media_piwigo_album_summary_' . $album_id );
+		delete_transient( 'eg_media_piwigo_public_album_' . $album_id );
 		/**
 		 * Déclenché lorsqu'un cache d'album Piwigo est invalidé.
 		 *
